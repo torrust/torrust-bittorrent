@@ -133,7 +133,6 @@
 //! The result is a 20-char string: `5452869BE36F9F3350CCEE6B4544E7E76CAAADAB`
 
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::panic::Location;
 
 use thiserror::Error;
 
@@ -251,17 +250,11 @@ impl From<[u8; 20]> for InfoHash {
 #[derive(Error, Debug)]
 pub enum ConversionError {
     /// Not enough bytes for infohash. An infohash is 20 bytes.
-    #[error("not enough bytes for infohash: {message} {location}")]
-    NotEnoughBytes {
-        location: &'static Location<'static>,
-        message: String,
-    },
+    #[error("not enough bytes for infohash: {message}")]
+    NotEnoughBytes { message: String },
     /// Too many bytes for infohash. An infohash is 20 bytes.
-    #[error("too many bytes for infohash: {message} {location}")]
-    TooManyBytes {
-        location: &'static Location<'static>,
-        message: String,
-    },
+    #[error("too many bytes for infohash: {message}")]
+    TooManyBytes { message: String },
 }
 
 impl TryFrom<Vec<u8>> for InfoHash {
@@ -270,13 +263,11 @@ impl TryFrom<Vec<u8>> for InfoHash {
     fn try_from(bytes: Vec<u8>) -> Result<Self, Self::Error> {
         if bytes.len() < INFO_HASH_BYTES_LEN {
             return Err(ConversionError::NotEnoughBytes {
-                location: Location::caller(),
                 message: format!("got {} bytes, expected {}", bytes.len(), INFO_HASH_BYTES_LEN),
             });
         }
         if bytes.len() > INFO_HASH_BYTES_LEN {
             return Err(ConversionError::TooManyBytes {
-                location: Location::caller(),
                 message: format!("got {} bytes, expected {}", bytes.len(), INFO_HASH_BYTES_LEN),
             });
         }
@@ -454,6 +445,21 @@ mod tests {
     #[test]
     fn it_should_fail_trying_to_create_an_info_hash_from_a_byte_vector_with_more_than_20_bytes() {
         assert!(InfoHash::try_from([255u8; 21].to_vec()).is_err());
+    }
+
+    #[test]
+    fn the_conversion_error_message_for_too_few_bytes_should_hold_the_lengths_and_no_source_path() {
+        let error = InfoHash::try_from([255u8; 19].to_vec()).unwrap_err();
+
+        assert_eq!(error.to_string(), "not enough bytes for infohash: got 19 bytes, expected 20");
+    }
+
+    #[test]
+    fn the_conversion_error_message_for_too_many_bytes_should_hold_the_lengths_and_no_source_path() {
+        let error = InfoHash::try_from([255u8; 21].to_vec()).unwrap_err();
+
+        assert_eq!(error.to_string(), "too many bytes for infohash: got 21 bytes, expected 20");
+        assert!(!error.to_string().contains(".rs"));
     }
 
     #[test]
